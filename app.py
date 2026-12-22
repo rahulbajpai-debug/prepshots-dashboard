@@ -74,6 +74,7 @@ st.markdown(
         display: flex; align-items: center; gap: 10px; padding: 7px 0;
         border-bottom: 1px solid #eef1f7;
       }}
+      .lb-sel {{ background: #EAF0FB; border-radius: 8px; }}
       .lb-row:last-child {{ border-bottom: none; }}
       .lb-rank {{ width: 30px; font-size: 1.15rem; text-align: center; }}
       .lb-name {{ width: 110px; font-weight: 600; color: #1c2333; }}
@@ -221,26 +222,44 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# ---- Filters
+# ---- Filters (empty Creator / Week = everyone, i.e. the overall view)
+creators = sorted(df_all["Creator"].unique())
+weeks = sorted(df_all["Week"].unique()) if "Week" in df_all.columns else []
+has_date = "Date" in df_all.columns and df_all["Date"].notna().any()
+if has_date:
+    dmin, dmax = df_all["Date"].min().date(), df_all["Date"].max().date()
+
+
+def reset_filters():
+    st.session_state["f_creators"] = []
+    st.session_state["f_weeks"] = []
+    if has_date:
+        st.session_state["f_dates"] = (dmin, dmax)
+
+
 with st.sidebar:
     st.markdown("### 🔎 Filters")
-    df = df_all
-    if "Date" in df.columns and df["Date"].notna().any():
-        dmin, dmax = df["Date"].min().date(), df["Date"].max().date()
-        picked = st.date_input("Date range", (dmin, dmax), min_value=dmin, max_value=dmax)
+    df_dw = df_all  # after date + week filters: used by the leaderboards
+    if has_date:
+        picked = st.date_input("Date range", (dmin, dmax), min_value=dmin, max_value=dmax,
+                               key="f_dates")
         if isinstance(picked, tuple) and len(picked) == 2:
-            df = df[(df["Date"].dt.date >= picked[0]) & (df["Date"].dt.date <= picked[1])]
-    creators = sorted(df_all["Creator"].unique())
-    sel_creators = st.multiselect("Creator", creators, default=creators)
-    df = df[df["Creator"].isin(sel_creators)]
-    if "Week" in df.columns:
-        weeks = sorted(df_all["Week"].unique())
-        sel_weeks = st.multiselect("Week", weeks, default=weeks)
-        df = df[df["Week"].isin(sel_weeks)]
+            df_dw = df_dw[(df_dw["Date"].dt.date >= picked[0]) & (df_dw["Date"].dt.date <= picked[1])]
+    sel_creators = st.multiselect("Creator", creators, key="f_creators", placeholder="All creators")
+    if weeks:
+        sel_weeks = st.multiselect("Week", weeks, key="f_weeks", placeholder="All weeks")
+        if sel_weeks:
+            df_dw = df_dw[df_dw["Week"].isin(sel_weeks)]
+    st.button("✖ Clear filters", on_click=reset_filters, width="stretch")
+
+df = df_dw[df_dw["Creator"].isin(sel_creators)] if sel_creators else df_dw
 
 if df.empty:
     st.warning("No rows match these filters.")
     st.stop()
+
+scope = ", ".join(sel_creators) if sel_creators else f"all {df['Creator'].nunique()} creators"
+st.caption(f"Showing: **{scope}**")
 
 # ---- KPIs
 total_views = float(df["Total Views"].sum())
@@ -258,7 +277,7 @@ k4.metric("Engagement Rate", f"{eng_rate:.2f}%")
 
 # ---- Leaderboards
 by_creator = (
-    df.groupby("Creator")
+    df_dw.groupby("Creator")
     .agg(posts=("IG Post", "sum"), views=("Total Views", "sum"), ig_views=("IG Views", "sum"))
     .reset_index()
 )
@@ -273,8 +292,9 @@ def leaderboard(title: str, col: str, fmt: str):
         val = getattr(r, col)
         rank = medals[i] if i < 3 else f"{i + 1}."
         width = max(val / top * 100, 2)
+        hl = " lb-sel" if r.Creator in sel_creators else ""
         rows += (
-            f'<div class="lb-row"><div class="lb-rank">{rank}</div>'
+            f'<div class="lb-row{hl}"><div class="lb-rank">{rank}</div>'
             f'<div class="lb-name">{r.Creator}</div>'
             f'<div class="lb-bar-wrap"><div class="lb-bar" style="width:{width:.0f}%"></div></div>'
             f'<div class="lb-val">{fmt.format(val)}</div></div>'
@@ -302,7 +322,8 @@ def style(fig, h=340):
 
 
 target = df["Target 30"].max() if "Target 30" in df.columns and df["Target 30"].notna().any() else 30
-ordered = by_creator.sort_values("posts", ascending=False)
+chart_src = by_creator[by_creator["Creator"].isin(sel_creators)] if sel_creators else by_creator
+ordered = chart_src.sort_values("posts", ascending=False)
 
 c3, c4 = st.columns(2)
 with c3:
