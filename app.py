@@ -41,6 +41,22 @@ st.markdown(
     <style>
       .stApp {{ background: #EAF0FB; }}
       header[data-testid="stHeader"] {{ background: transparent; }}
+      section[data-testid="stSidebar"] {{ background: linear-gradient(180deg, {BLUE} 0%, {NAVY} 100%); }}
+      section[data-testid="stSidebar"] h3,
+      section[data-testid="stSidebar"] label,
+      section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {{ color: #fff !important; }}
+      section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button,
+      section[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] svg {{ color: #fff !important; }}
+      section[data-testid="stSidebar"] [data-baseweb="input"],
+      section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+      section[data-testid="stSidebar"] [data-testid="stDateInputField"],
+      section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"] {{
+        background: #fff !important; border-radius: 10px;
+      }}
+      section[data-testid="stSidebar"] span[data-baseweb="tag"],
+      section[data-testid="stSidebar"] [data-tag] {{ background: {BLUE} !important; color: #fff !important; }}
+      section[data-testid="stSidebar"] span[data-baseweb="tag"] *,
+      section[data-testid="stSidebar"] [data-tag] * {{ color: #fff !important; fill: #fff !important; }}
       .block-container {{ padding-top: 1.5rem; max-width: 1250px; }}
       h1, h2, h3, h4, p, label, span, div {{ font-family: 'Roboto', 'Segoe UI', sans-serif; }}
       div[data-testid="stMetric"] {{
@@ -182,20 +198,11 @@ def get_data():
     except Exception:  # no secrets file (e.g. first local run)
         url = ""
     url = url or os.environ.get("SHEET_CSV_URL", "")
-    with st.sidebar:
-        st.markdown("### Data")
-        if url:
-            if st.button("🔄 Refresh data now"):
-                load_url.clear()
-            st.caption("Live from Google Sheets · refreshes every 5 min")
-        up = st.file_uploader("…or upload a CSV export", type="csv")
-    if up is not None:
-        return normalise(pd.read_csv(io.BytesIO(up.getvalue())))
     if url:
         return load_url(url)
     st.info(
         "No data source yet. Add `SHEET_CSV_URL` in Streamlit secrets "
-        "(see README) or upload a CSV in the sidebar."
+        "(see README)."
     )
     st.stop()
 
@@ -216,7 +223,7 @@ st.markdown(
 
 # ---- Filters
 with st.sidebar:
-    st.markdown("### Filters")
+    st.markdown("### 🔎 Filters")
     df = df_all
     if "Date" in df.columns and df["Date"].notna().any():
         dmin, dmax = df["Date"].min().date(), df["Date"].max().date()
